@@ -9,6 +9,7 @@ from vox_box.config.config import BackendEnum, Config, TaskTypeEnum
 from vox_box.utils.log import log_method
 from vox_box.utils.model import create_model_dict
 from faster_whisper.transcribe import WhisperModel
+import inspect
 
 logger = logging.getLogger(__name__)
 
@@ -103,6 +104,17 @@ class FasterWhisper(STTBackend):
                 word_timestamps = True
 
         audio_data = io.BytesIO(audio)
+
+        kwargs.setdefault("vad_filter", True)
+        kwargs.setdefault("no_speech_threshold", 0.4)
+
+        allowed = set(inspect.signature(self._model.transcribe).parameters)
+        kwargs = {k: v for k, v in kwargs.items() if k in allowed}
+
+        # 明示指定するものは kwargs から外す（多重指定防止）
+        for k in ("language", "initial_prompt", "temperature", "without_timestamps", "word_timestamps"):
+            kwargs.pop(k, None)
+
         segs, info = self._model.transcribe(
             audio_data,
             language=language,
@@ -110,6 +122,7 @@ class FasterWhisper(STTBackend):
             temperature=temperature,
             without_timestamps=without_timestamps,
             word_timestamps=word_timestamps,
+            **kwargs,
         )
 
         # The transcription will actually run here.
